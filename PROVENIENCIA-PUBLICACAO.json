@@ -1,0 +1,59 @@
+{
+  "id": "P26",
+  "projeto": "SINERGIA",
+  "estado": "candidato; não instalado",
+  "origem": "Inventário R3 v6, 31/12/2026",
+  "sha256_origem": "fd120b65aee133a661513e625112e7560dd84f1c74115a82de4a97bb1b93ebe4",
+  "arquivos_originais": [
+    {
+      "path": "app.py",
+      "sha256": "d2b1157970c895e840dc370fc2c92c4647241b073c9f82a841c61e171aa6dfb5"
+    },
+    {
+      "path": "qa.py",
+      "sha256": "ecb7bf29ac0eeae96b989f1bb4c1f253e32414646feae7d4d705d708b2d11d59"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "2f632550fd4f37e65c030284aa57c97e95d665713a77bed04dde06f1c29ad92a"
+    },
+    {
+      "path": "sinergia/__init__.py",
+      "sha256": "0e112d0a5fbc0f72753cbdf72b442fb52769ce039106f03aad0cc8df15259b38"
+    },
+    {
+      "path": "sinergia/baseline.py",
+      "sha256": "9752fd9dcfcb90c80c380b9c83ac57a071a3be8c404af4d710b70c6ddb91f730"
+    },
+    {
+      "path": "sinergia/experiment_schema.py",
+      "sha256": "d59725fdc9a7efc8797f7c5005f34461f70c36a52d3426b50bdb431bb9a4320d"
+    },
+    {
+      "path": "sinergia/interaction_model.py",
+      "sha256": "e433db833f79124bad5aca4f3f3d37b814d9cd1a06c245c394fa95eb53418e42"
+    },
+    {
+      "path": "sinergia/report.py",
+      "sha256": "2fbf4aea909be35673f625685429573ede267cc606bbb5c345217a39ea3c4555"
+    },
+    {
+      "path": "sinergia/stats.py",
+      "sha256": "aa5ded4b7391e7dcac4cbdb60ecbd5130330c2dba7de7e9e2bd9357fdb679538"
+    },
+    {
+      "path": "sinergia/ui.py",
+      "sha256": "a7c9ccf42a411f941d1270a72c96decd774e820e2b40eafc2706feefad567270"
+    },
+    {
+      "path": "tests/test_study.py",
+      "sha256": "c75d1ceb8ecf4dcf81a90d35b969d43bfb73b49160053b7a8437db96c41b326c"
+    },
+    {
+      "path": "tests/test_sinergia_r1.py",
+      "sha256": "15685c969df1ab4919014e8bb07ca69dcbe6ba73e2dfe35223cc74551e8dbfa9"
+    }
+  ],
+  "excluidos_total": 27,
+  "limites": []
+}
