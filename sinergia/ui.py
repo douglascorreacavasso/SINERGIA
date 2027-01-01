@@ -3,13 +3,13 @@ import tkinter as tk
 from tkinter import ttk,filedialog
 import json
 from .experiment_schema import synthetic,UNITS
-from .interaction_model import analyze,verify_analysis
+from .interaction_model import analyze,verify_analysis,replication_suite,verify_replications
 from .report import save_report,save_effects
 
 BG='#0d192e'; PANEL='#1b2841'; TEXT='#ecf7ff'; NEON='#80f4dd'
 class App:
     def __init__(self,root):
-        self.root=root;self.study=None;self.result=None;self.result_study=None;self.previous=None;self.pending=True
+        self.root=root;self.study=None;self.result=None;self.result_study=None;self.previous=None;self.pending=True;self.replications=None
         root.title('SINERGIA — Bancada de efeitos combinados')
         root.geometry('1200x680');root.minsize(800,580);root.configure(bg=BG); root.overrideredirect(True)
         bar=tk.Frame(root,bg=PANEL);bar.pack(fill='x')
@@ -83,6 +83,12 @@ class App:
         ttk.Button(buttons,text='Exportar relatório JSON',command=self.export).pack(side='left')
         ttk.Button(buttons,text='Exportar efeitos CSV',command=lambda:self.export(True)).pack(side='left',padx=10)
         ttk.Button(buttons,text='Repetir com a mesma semente',command=self.run).pack(side='right')
+        row=ttk.Frame(self.proof);row.pack(fill="x",padx=18,pady=4)
+        self.rep_count=tk.StringVar(value="8")
+        ttk.Label(row,text="Sementes adicionais consecutivas (2–50)").pack(side="left")
+        ttk.Entry(row,textvariable=self.rep_count,width=5).pack(side="left",padx=5)
+        ttk.Button(row,text="Replicar receita sintética",command=self.replicate).pack(side="left")
+        ttk.Button(row,text="Exportar lote verificado",command=self.export_replications).pack(side="left",padx=5)
     def configured_study(self):
         f={k:v.get() for k,v in self.fields.items()}
         return synthetic(float(f["a"]),float(f["b"]),float(f["inter"]),int(f["n"]),int(f["seed"]),float(f["noise"]),self.unit.get(),f["fa"],f["fb"],self.missing.get())
@@ -131,6 +137,32 @@ class App:
             c.create_rectangle(x,min(y,zero),x+75,max(y,zero),outline='',fill=('#658ca6','#4ce1c2','#7abaff','#d8b8ff')[i])
             c.create_text(x+37,y-12 if v>=0 else y+12,text=f'{v:.3f}',fill=TEXT)
             c.create_text(x+37,188,text=k,fill=TEXT)
+    def _current_verified_study(self):
+        if self.pending or not self.result or not self.result_study:raise ValueError("Calcule ou restaure um estudo aceito")
+        current=self.configured_study()
+        if current.sha()!=self.result["study_sha256"] or self.allow.get()!=self.result["analysis_request"]["allow_incomplete"] or not verify_analysis(self.result_study,self.result):
+            raise ValueError("Estudo/recibo divergente")
+        return current
+    def replicate(self):
+        try:
+            study=self._current_verified_study();n=int(self.rep_count.get())
+            if not 2<=n<=50:raise ValueError("2–50 sementes adicionais")
+            self.replications=replication_suite(study,[study.seed+i for i in range(1,n+1)],self.allow.get())
+            self.proof_text.configure(state="normal");self.proof_text.delete("1.0","end")
+            self.proof_text.insert("1.0",json.dumps(self.replications,ensure_ascii=False,indent=2))
+            self.proof_text.configure(state="disabled")
+            self.status.set("Lote sintético descritivo, não prova externa.")
+            return True
+        except (ValueError,OverflowError) as e:self.replications=None;self.status.set("HOLD: "+str(e));return False
+    def export_replications(self):
+        try:
+            study=self._current_verified_study()
+            if not self.replications or not verify_replications(study,self.replications):raise ValueError("Lote ausente ou divergente")
+            p=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("JSON","*.json")])
+            if p:
+                with Path(p).open("x",encoding="utf8") as f:f.write(json.dumps(self.replications,ensure_ascii=False,indent=2,allow_nan=False))
+                self.status.set("Lote sintético exportado localmente.")
+        except (ValueError,OverflowError,OSError) as e:self.status.set("HOLD: "+str(e))
     def export(self,csv_mode=False):
         if not self.result or self.pending:self.status.set('Nenhum resultado atual aceito; calcule ou restaure');return
         try:current=self.configured_study()

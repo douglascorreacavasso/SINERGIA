@@ -1,0 +1,23 @@
+name: SINERGIA R2 regressions
+on:
+  pull_request:
+  push:
+    branches: ['develop/**']
+jobs:
+  regression:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r requirements-tested.txt
+      - run: python -m unittest discover -s tests -q
+      - run: python qa.py
+      - if: runner.os == 'Windows'
+        run: python tests/smoke_replications_r2.py

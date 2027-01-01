@@ -29,3 +29,22 @@ Manifesto público potencial: fonte local verificada arquivo por arquivo; ZIP do
 ## Publicação e dependências
 
 Esta seleção preserva apenas fontes textuais próprias revisadas, testes e fixtures sintéticas identificadas. Exclui executáveis, imagens, dados privados, capturas, provas locais, backups e fornecedores com aprovação pública pendente. Não equivale ao pacote executável completo; executar apenas em ambiente de desenvolvimento auditado. Nenhuma nova suíte foi executada nesta triagem.
+
+## R2 — replicação consultiva e execução pública independente
+A seleção pública não inclui METRON, VEREDITO ou HEUREKA. Nesta versão, média/desvio
+amostral, Benjamini–Hochberg e RMSE são calculados por implementação própria local
+quando os fornecedores não estão presentes; o campo `numeric_backend` explicita o caminho.
+As funções do fornecedor original continuam usadas quando disponíveis. A validação local
+não homologa nem redistribui aqueles motores; recibos antigos com backend diferente
+podem exigir o ambiente original para replay exato.
+
+Na terceira bancada, execute estudo aceito, escolha 2–50 sementes adicionais e
+**Replicar receita sintética**. O lote repete a receita sem mudar parâmetros, guarda
+cada seed e hash de estudo/análise, resumo de estimativas, classificação, intervalos
+estimáveis e quantos contêm o efeito conhecido injetado. Não agrega p-valores nem
+infere poder geral ou efeito externo; contagem de cobertura usa apenas sementes
+declaradas. Não trata ausência de intervalo como falha ou sucesso empírico.
+**Exportar lote verificado** repete a receita para conferir o recibo e não sobrescreve
+arquivos. O resultado original permanece separado.
+Testes: `python -m unittest discover -s tests -q`, `python qa.py`; smoke Windows Tk
+(`PYTHONPATH=.`): `python tests/smoke_replications_r2.py`.
