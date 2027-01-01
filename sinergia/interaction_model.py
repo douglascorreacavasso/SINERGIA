@@ -1,10 +1,17 @@
 '''Synthetic factorial analysis; fixed planned split, conditional paired evaluation.'''
 import random,statistics,math,hashlib,json
 from scipy.stats import t
-from .experiment_schema import validate,verify_recipe,CELLS
+from .experiment_schema import validate,verify_recipe,CELLS,synthetic
 from .baseline import contrast
-from .stats import infer
-from .vendor import heureka_core
+from .stats import infer,stats_backend
+from .local_numeric import rmse_compare
+try:
+    from .vendor import heureka_core
+except ModuleNotFoundError as exc:
+    if exc.name not in ("sinergia.vendor","sinergia.vendor.heureka_core"):raise
+    heureka_core=None
+def numerical_backend():return {"statistics":stats_backend(),"comparison":"vendor" if heureka_core is not None else "local_rmse"}
+
 MIN_HOLDOUT_INTERVAL=8
 def digest(x):return hashlib.sha256(json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 def split_plan(study):
@@ -34,7 +41,7 @@ def analyze(study,allow_incomplete=False):
     tr=[contrast(blocks[i])['AB'] for i in train];full_delta=statistics.mean(tr) if tr else None
     y=[blocks[i]['11'] for i in hold];additive=[contrast(blocks[i])['esperado_AB'] for i in hold]
     improved=[x+full_delta for x in additive] if full_delta is not None else []
-    comparison=heureka_core.compare(y,{'aditivo':additive,'interacao_treino':improved}) if y and tr else {'n':0,'rmse':{},'ranking':[],'status':'hold_no_train_or_test'}
+    comparison=(heureka_core.compare if heureka_core is not None else rmse_compare)(y,{'aditivo':additive,'interacao_treino':improved}) if y and tr else {'n':0,'rmse':{},'ranking':[],'status':'hold_no_train_or_test'}
     gain=paired_gain(y,additive,improved,independent and len(train)>=8) if y and tr else paired_gain([],[],[],False)
     gain['unit']=study.unit+'²';gain['rmse_reduction']=comparison['rmse'].get('aditivo',0)-comparison['rmse'].get('interacao_treino',0) if comparison['rmse'] else None
     train_sd=statistics.stdev(tr) if len(tr)>1 else None
@@ -45,6 +52,8 @@ def analyze(study,allow_incomplete=False):
     'effects':effects,'baseline':{'expected_mean_AB':statistics.mean(z['esperado_AB'] for z in cv),'observed_mean_AB':statistics.mean(z['observado_AB'] for z in cv),'isolated_A':statistics.mean(z['A_isolado'] for z in cv),'isolated_B':statistics.mean(z['B_isolado'] for z in cv),'interpretation_scope':'positive/negative additive interaction is not necessarily benefit or harm'},
     'holdout':{'planned_training_blocks':planned_train,'planned_test_blocks':planned_hold,'training_blocks':train,'test_blocks':hold,'excluded_training_blocks':[i for i in planned_train if i not in blocks],'excluded_test_blocks':[i for i in planned_hold if i not in blocks],'split_sha256':digest([planned_train,planned_hold]),'interaction_estimated_train':full_delta,'training_interaction_sd':train_sd,'training_interaction_se':train_sd/math.sqrt(len(tr)) if train_sd is not None else None,'comparison':comparison,'paired_gain':gain,'scope':'Predicao condicional usando 00/10/01 reservadas; split planejado antes de excluir blocos, sem resplit. Inferencia dos contrastes usa todos os completos predefinidos, ranking nao altera modelo.'},
     'method':'contrastes ao nivel do bloco; t bicaudal df=n-1, Holm FWER 0.05, CI Bonferroni simultaneo 95%, BH apenas exploratorio; paired loss interval separate exploratory conditional assessment','limitations':['Somente dados sinteticos; sem experimento externo.', 'Inferencia t pressupoe blocos independentes e contrastes aproximadamente normais; nao testa equivalencia, causalidade ou beneficio.', 'Escala aditiva declarada; sem conversoes implicitas.', 'Exclusao explicita de blocos incompletos nao prova missingness aleatoria; efeito condicionado aos completos.','Ganho holdout condicional a estimativa de treino fixa; intervalo nao inclui incerteza de treino.']}
+    backend=numerical_backend()
+    if any(v!='vendor' for v in backend.values()):r['numeric_backend']=backend
     r['analysis_sha256']=digest(r);return r
 def validate_result(r):
     if not isinstance(r,dict) or r.get('schema')!='sinergia.study.v2' or r.get('analysis_sha256')!=digest({k:v for k,v in r.items() if k!='analysis_sha256'}):raise ValueError('Recibo de analise divergente')
@@ -53,3 +62,27 @@ def verify_analysis(study,r):
     try:
         validate_result(r);return study.sha()==r['study_sha256'] and analyze(study,r['analysis_request']['allow_incomplete'])==r
     except (ValueError,KeyError,TypeError,OverflowError):return False
+
+
+def replication_suite(study,seeds,allow_incomplete=False):
+    """Replay a fixed synthetic recipe at explicitly different seeded runs."""
+    validate(study,allow_incomplete)
+    if not verify_recipe(study):raise ValueError("Receita sintética não verificada")
+    if type(seeds) not in (list,tuple) or not 2<=len(seeds)<=50 or any(type(s) is not int or not 0<=s<=2**32-1 for s in seeds) or len(set(seeds))!=len(seeds) or study.seed in seeds:
+        raise ValueError("Informe 2–50 sementes únicas, diferentes da original")
+    g=dict(study.generation)
+    if len(seeds)*g["n"]*4>200000:raise ValueError("Limite de 200.000 observações sintéticas por lote")
+    rows=[]
+    for seed in seeds:
+        r=analyze(synthetic(**{**g,"seed":seed}),allow_incomplete)
+        e=r["effects"]["AB"];gain=r["holdout"]["paired_gain"]
+        rows.append({"seed":seed,"study_sha":r["study_sha256"],"analysis_sha":r["analysis_sha256"],"effect_AB":e["effect"],"p_holm":e["p_holm"],"ci_simultaneous":e["ci_simultaneous"],"classification":e["interpretation"],"gain_state":gain["status"],"gain_MSE":gain["mean_squared_error_reduction"]})
+    observed=[r["effect_AB"] for r in rows];ci=[r["ci_simultaneous"] for r in rows if r["ci_simultaneous"] is not None]
+    truth=g["interaction"];classes={}
+    for r in rows:classes[r["classification"]]=classes.get(r["classification"],0)+1
+    body={"schema":"sinergia.synthetic-replications/1","reference_study_sha":study.sha(),"reference_seed":study.seed,"planned_seeds":list(seeds),"allow_incomplete":allow_incomplete,"recipe_without_seed":{k:v for k,v in g.items() if k!="seed"},"numeric_backend":numerical_backend(),"rows":rows,"summary":{"runs":len(rows),"effect_mean":statistics.mean(observed),"effect_min":min(observed),"effect_max":max(observed),"classification_counts":classes,"intervals_estimable":len(ci),"intervals_covering_injected_effect":sum(x[0]<=truth<=x[1] for x in ci),"injected_effect":truth},"synthetic":True,"pooled_inference":False,"external_generalization":False,"scope":"Descriptive repeated same-generator PRNG seeds; finite sampled interval coverage only, no validation of general power or empirical causal conclusions."}
+    return {**body,"receipt_sha":digest(body)}
+def verify_replications(study,result):
+    try:
+        return type(result) is dict and result==replication_suite(study,result["planned_seeds"],result["allow_incomplete"])
+    except (ValueError,TypeError,KeyError,OverflowError):return False

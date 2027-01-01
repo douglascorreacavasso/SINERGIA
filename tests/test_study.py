@@ -4,7 +4,9 @@ from sinergia.baseline import contrast
 from sinergia.interaction_model import analyze
 from sinergia.stats import holm
 from sinergia.report import save_report,save_effects
-from sinergia.vendor import heureka_core,metron_num,veredito_estat
+from sinergia.interaction_model import heureka_core
+from sinergia.stats import metron_num,veredito_estat
+from sinergia.local_numeric import mean_sd,adjusted_bh,rmse_compare
 import numpy as np
 from scipy.stats import ttest_1samp
 
@@ -48,9 +50,9 @@ class Tests(unittest.TestCase):
     def test_holdout(self):
         r=analyze(synthetic(interaction=5,n=100))['holdout'];self.assertFalse(set(r['training_blocks'])&set(r['test_blocks']));self.assertEqual(len(r['training_blocks'])+len(r['test_blocks']),100);self.assertLess(r['comparison']['rmse']['interacao_treino'],r['comparison']['rmse']['aditivo'])
     def test_holm(self):self.assertEqual(holm([.01,.04,.03]),[.03,.06,.06])
-    def test_bh_native(self):self.assertEqual(veredito_estat.p_ajustado_bh([.01,.04,.03]),[.03,.04,.04])
-    def test_metron_native(self):self.assertEqual(metron_num.media([1,2,3]),2);self.assertEqual(metron_num.desvio_padrao([1,2,3]),1)
-    def test_heureka_native(self):self.assertEqual(heureka_core.compare([1,2],{'a':[1,2],'b':[2,3]})['ranking'],['a','b'])
+    def test_bh_backend(self):self.assertEqual((veredito_estat.p_ajustado_bh if veredito_estat else adjusted_bh)([.01,.04,.03]),[.03,.04,.04])
+    def test_mean_sd_backend(self):self.assertEqual((metron_num.media([1,2,3]),metron_num.desvio_padrao([1,2,3])) if metron_num else mean_sd([1,2,3]),(2,1))
+    def test_rmse_backend(self):self.assertEqual((heureka_core.compare if heureka_core else rmse_compare)([1,2],{'a':[1,2],'b':[2,3]})['ranking'],['a','b'])
     def test_no_variance_no_false_proof(self):
         s=synthetic();rows=[{**x,'value':{'00':0,'10':2,'01':3,'11':5}[x['cell']]} for x in s.rows];r=analyze(dataclasses.replace(s,rows=tuple(rows)));self.assertIsNone(r['effects']['AB']['p']);self.assertIsNone(r['effects']['A']['ci_simultaneous'])
     def test_independent_ols(self):
